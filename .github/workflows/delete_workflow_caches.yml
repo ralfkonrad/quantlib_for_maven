@@ -3,12 +3,13 @@ name: Delete workflow caches
 # GitHub never reclaims the caches of a merged pull request or a deleted branch, so they keep
 # counting against the 10GB quota until eviction takes the entries still in use with them.
 #
-# 'pull_request_target', not 'pull_request': a fork's 'pull_request' token stays read-only, so
-# every deletion would fail with 403. Nothing from the pull request is checked out or run here.
+# A deleted branch is handled by 'delete'. Closed pull requests are swept by 'schedule', not on
+# 'pull_request_target' (blocked by default in public repositories) nor on 'pull_request' (a
+# fork's or Dependabot's token stays read-only, so every deletion would fail with 403).
 #
-# 'workflow_dispatch' deletes the caches of one ref, or of the whole repository for the literal
-# input 'ALL'. An empty input fails the job: it used to mean everything, and it is what the
-# dispatch form pre-fills.
+# 'workflow_dispatch' deletes the caches of one ref, of every closed pull request for the literal
+# input 'CLOSED', or of the whole repository for the literal input 'ALL'. An empty input fails the
+# job: it used to mean everything, and it is what the dispatch form pre-fills.
 
 on:
   workflow_dispatch:
@@ -16,27 +17,27 @@ on:
       ref:
         description: >-
           The ref whose caches to delete, e.g. 'refs/heads/my-branch' or just 'my-branch';
-          'ALL' for every cache of the repository
+          'CLOSED' for those of every closed pull request; 'ALL' for every cache of the repository
         type: string
         default: ''
         required: false
-  pull_request_target:
-    types:
-      - closed
+  schedule:
+    - cron: '17 3 * * *'
   delete: {}
 
 permissions:
   actions: write
+  pull-requests: read
 
-# Key the group by ref, not by workflow: with one repository-wide group, merging two pull
-# requests in a row cancels the queued run of the first and its caches are never deleted.
+# Key the group by ref, not by workflow: with one repository-wide group, deleting two branches in
+# a row cancels the queued run of the first and its caches are never deleted.
 #
 # Pick the ref by event, the same way CACHE_REF below does. 'inputs.ref' cannot be chained with
 # '||' because the workflow_dispatch payload has a top-level 'ref' of its own.
 concurrency:
   group: >-
-    ${{ github.workflow }}-${{ github.event_name == 'pull_request_target'
-    && github.event.pull_request.number
+    ${{ github.workflow }}-${{ github.event_name == 'schedule'
+    && 'CLOSED'
     || github.event_name == 'delete'
     && format('refs/heads/{0}', github.event.ref)
     || inputs.ref || github.ref }}
@@ -47,7 +48,7 @@ jobs:
     # A deleted tag has no caches of its own; only branch deletions are worth a run.
     if: github.event_name != 'delete' || github.event.ref_type == 'branch'
     runs-on: ubuntu-latest
-    # Two REST calls per cache and nothing else, against at most a few dozen entries.
+    # A few REST calls per cache and nothing else, against at most a few dozen entries.
     timeout-minutes: 10
     steps:
       - name: Delete the caches
@@ -56,53 +57,67 @@ jobs:
           CACHE_REF: >-
             ${{ github.event_name == 'delete'
             && format('refs/heads/{0}', github.event.ref)
-            || github.event_name == 'pull_request_target'
-            && format('refs/pull/{0}/merge', github.event.pull_request.number)
+            || github.event_name == 'schedule'
+            && 'CLOSED'
             || inputs.ref }}
         with:
           script: |
-            // The caches API matches a ref only fully qualified: '?ref=master' answers 200 with
-            // an empty list, so qualify anything that is not already a ref.
+            const repo = { owner: context.repo.owner, repo: context.repo.repo };
             const input = process.env.CACHE_REF;
             // 'required: true' would not cover this - it is satisfied by the empty string, which
             // the dispatch form pre-fills and which used to mean every cache in the repository.
             if (!input) {
               core.setFailed(
-                "No ref given. Pass a ref such as 'refs/heads/my-branch', or 'ALL' to delete "
-                + 'every cache of the repository.'
+                "No ref given. Pass a ref such as 'refs/heads/my-branch', 'CLOSED' for every "
+                + "closed pull request, or 'ALL' for every cache of the repository."
               );
               return;
             }
-            // 'ALL' reaches the API as no ref filter at all, which is what matches everything.
-            const target = input === 'ALL' ? '' : input;
-            const ref = target && !target.startsWith('refs/')
-              ? `refs/heads/${target}`
-              : target;
-            if (ref !== target) {
-              core.info(`Interpreted '${target}' as the branch ref '${ref}'.`);
-            }
-            const scope = ref ? `for ${ref}` : 'in the repository';
 
-            const caches = await github.paginate(
+            const listCaches = (ref) => github.paginate(
               github.rest.actions.getActionsCacheList,
-              {
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                ...(ref ? { ref } : {}),
-              },
+              { ...repo, ...(ref ? { ref } : {}) },
               (response) => response.data
             );
+
+            let caches;
+            let scope;
+            if (input === 'CLOSED') {
+              // A pull request caches under its merge ref; keep those whose pull request is open.
+              const all = await listCaches('');
+              const numbers = new Set();
+              for (const cache of all) {
+                const match = /^refs\/pull\/(\d+)\/merge$/.exec(cache.ref);
+                if (match) numbers.add(Number(match[1]));
+              }
+              const closed = new Set();
+              for (const pull_number of numbers) {
+                const { data: pull } = await github.rest.pulls.get({ ...repo, pull_number });
+                if (pull.state === 'closed') closed.add(`refs/pull/${pull_number}/merge`);
+              }
+              caches = all.filter((cache) => closed.has(cache.ref));
+              scope = `of ${closed.size} closed pull requests`;
+            } else {
+              // The caches API matches a ref only fully qualified: '?ref=master' answers 200 with
+              // an empty list, so qualify anything that is not already a ref. 'ALL' reaches the
+              // API as no ref filter at all, which is what matches everything.
+              const target = input === 'ALL' ? '' : input;
+              const ref = target && !target.startsWith('refs/')
+                ? `refs/heads/${target}`
+                : target;
+              if (ref !== target) {
+                core.info(`Interpreted '${target}' as the branch ref '${ref}'.`);
+              }
+              caches = await listCaches(ref);
+              scope = ref ? `for ${ref}` : 'in the repository';
+            }
 
             core.info(`Found ${caches.length} cache entries ${scope}.`);
 
             const undeleted = [];
             for (const cache of caches) {
               try {
-                await github.rest.actions.deleteActionsCacheById({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
-                  cache_id: cache.id,
-                });
+                await github.rest.actions.deleteActionsCacheById({ ...repo, cache_id: cache.id });
                 core.info(`Deleted cache id ${cache.id} (${cache.key}).`);
               } catch (error) {
                 // Only a concurrent deletion is harmless. Every other failure - a token without
