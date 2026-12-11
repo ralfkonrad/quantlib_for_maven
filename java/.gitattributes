@@ -4,7 +4,8 @@
 # Linux start script should use lf
 /mvnw           text eol=lf
 
-# These are Windows script files and should use crlf
-*.bat           text eol=crlf
-*.cmd           text eol=crlf
+# Windows script files: stored and checked out as-is (CRLF), as Dependabot and
+# maven-wrapper-plugin write them; no conversion on any platform
+*.bat           -text
+*.cmd           -text
 
