@@ -10,7 +10,7 @@ See [README.md](README.md) for Maven coordinates, versioning, and supported plat
 - Repository: `quantlib_for_maven`
 - Purpose: Java bindings for the QuantLib C++ library
 - Languages: C++17 (native), Java 17+ (bindings/tests)
-- Test framework: JUnit 5 (Jupiter)
+- Test framework: JUnit 6 (Jupiter)
 - Java module: `io.github.ralfkonrad.quantlib` (see `java/src/main/java/module-info.java`)
 
 ## Project Structure
@@ -31,7 +31,7 @@ quantlib_for_maven/
 │   ├── src/main/java/
 │   │   ├── module-info.java          # Java module descriptor
 │   │   └── org/quantlib/helpers/     # JNI helpers, AutoCloseable, native loading
-│   └── src/test/java/org/quantlib/   # JUnit 5 tests
+│   └── src/test/java/org/quantlib/   # JUnit 6 tests
 ├── external/                         # Git submodules (READ-ONLY, never edit)
 │   ├── QuantLib/                     # C++ library (includes .clang-tidy, .clang-format)
 │   └── QuantLib-SWIG/                # SWIG interface definitions
