@@ -130,13 +130,13 @@ runs:
           exit 1
         fi
 
-    - name: Restore the cached Boost installer on Windows
-      id: cache-boost-installer
+    - name: Restore the cached Boost archive on Windows
+      id: cache-boost-archive
       if: runner.os == 'Windows'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ${{ env.BOOST_INSTALLER_PATH }}
-        key: boost-installer-${{ env.BOOST_DOWNLOAD_URI }}
+        path: ${{ env.BOOST_ARCHIVE_PATH }}
+        key: boost-archive-${{ env.BOOST_DOWNLOAD_URI }}
 
     - name: Restore the cached SWIG archive on Windows
       id: cache-swig-archive
@@ -177,21 +177,15 @@ runs:
             }
         }
 
-        if ('${{ steps.cache-boost-installer.outputs.cache-hit }}' -ne 'true') {
+        if ('${{ steps.cache-boost-archive.outputs.cache-hit }}' -ne 'true') {
             Invoke-DownloadWithRetry -Uri $env:BOOST_DOWNLOAD_URI `
-                -Destination $env:BOOST_INSTALLER_PATH
+                -Destination $env:BOOST_ARCHIVE_PATH
         }
 
-        # Check the installer's exit code: BITS reports a mirror's HTML error page as a successful
-        # transfer, and the step would pass having installed nothing.
-        $boostInstall = Start-Process -Wait -PassThru -FilePath "$env:BOOST_INSTALLER_PATH" `
-            -ArgumentList "/SILENT","/SP-","/SUPPRESSMSGBOXES","/DIR=$env:BOOST_INSTALL_DIR"
-        if ($boostInstall.ExitCode -ne 0) {
-            throw "The Boost installer failed with exit code $($boostInstall.ExitCode)"
-        }
+        Expand-Archive -Force $env:BOOST_ARCHIVE_PATH $env:BOOST_INSTALL_DIR
 
-        # Boost_DIR is composed from the pinned version and the msvc toolset, so an installer
-        # that succeeds while laying the cmake config out differently leaves it pointing at
+        # Boost_DIR is composed from the pinned version and the msvc toolset, so an archive
+        # that extracts with a different layout leaves it pointing at
         # nothing. Check the tree CMake actually consumes, here rather than as an opaque
         # find_package failure minutes into the Build step.
         if (-not (Test-Path -PathType Container $env:Boost_DIR)) {

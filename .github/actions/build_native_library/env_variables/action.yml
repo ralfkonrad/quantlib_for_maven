@@ -70,13 +70,13 @@ runs:
         $boostUnderscored = $boostVersion.Replace(".", "_")
 
         $sourceforge = "https://downloads.sourceforge.net/project"
-        $boostFile = "boost_${boostUnderscored}-msvc-14.3-64.exe"
+        $boostFile = "boost_${boostUnderscored}-bin-msvc-14.3-64.zip"
         $boostUri = "${sourceforge}/boost/boost-binaries/${boostVersion}/${boostFile}"
         $swigUri = "${sourceforge}/swig/swigwin/swigwin-${swigVersion}/swigwin-${swigVersion}.zip"
         $boostCmakeDir = "${env:RUNNER_TEMP}\boost\lib64-msvc-14.3\cmake\Boost-${boostVersion}"
 
         Write "BOOST_DOWNLOAD_URI=${boostUri}" >> $env:GITHUB_ENV
-        Write "BOOST_INSTALLER_PATH=${env:RUNNER_TEMP}\boost.exe" >> $env:GITHUB_ENV
+        Write "BOOST_ARCHIVE_PATH=${env:RUNNER_TEMP}\boost.zip" >> $env:GITHUB_ENV
         Write "BOOST_INSTALL_DIR=${env:RUNNER_TEMP}\boost" >> $env:GITHUB_ENV
         Write "Boost_DIR=${boostCmakeDir}" >> $env:GITHUB_ENV
 
