@@ -7,7 +7,7 @@
 - an up-to-date cpp compiler
 - an up-to-date cmake 
 - Swig version `v4.5.1`
-- Boost C++ libraries version `v1.92.0`
+- Boost C++ libraries version `v1.93.0`
 - OpenJDK version `jdk17`, `jdk21` or `jdk25`
 - an up-to-date Apache Maven
 - an up-to-date ninja build system
@@ -48,7 +48,7 @@ If you do not have access to the latest versions of the Boost C++ libraries or S
 you can use the following CMake cache variables to customize the build process:
 
 - `QL_MVN_BOOST_VERSION`: The version of the Boost C++ libraries to use,
-  if you do not want to use the current default `1.90.0`.
+  if you do not want to use the current default `1.93.0`.
 
 - `QL_MVN_SWIG_VERSION`: The version of the SWIG binaries to use,
   if you do not want to use the current default `4.5.1`.
@@ -110,7 +110,7 @@ installed on your system:
   libraries installed on your system. Only the header files are required to build the QuantLib SWIG.
 
   We are trying to use the latest version of the Boost C++ libraries.
-  Currently, we build the maven artifact using version `v1.92.0`.
+  Currently, we build the maven artifact using version `v1.93.0`.
 
   See the [Boost C++ Libraries](https://www.boost.org/) website for more information.
 
