@@ -93,7 +93,7 @@ runs:
     # letting it surface as an opaque CMake discovery error in the Build step.
     #
     # Compare only the part before the underscore: Homebrew appends a revision suffix such as
-    # '1.92.0_2' for a rebuild of the same release. 'grep -P' is GNU-only, hence sed.
+    # '1.93.0_2' for a rebuild of the same release. 'grep -P' is GNU-only, hence sed.
     - name: Check the toolchain matches the versions CMakeLists.txt pins
       if: runner.os != 'Windows'
       shell: bash
@@ -130,13 +130,15 @@ runs:
           exit 1
         fi
 
-    - name: Restore the cached Boost archive on Windows
-      id: cache-boost-archive
+    - name: Restore the cached Boost archives on Windows
+      id: cache-boost-archives
       if: runner.os == 'Windows'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ${{ env.BOOST_ARCHIVE_PATH }}
-        key: boost-archive-${{ env.BOOST_DOWNLOAD_URI }}
+        path: |
+          ${{ env.BOOST_ARCHIVE_PATH }}
+          ${{ env.BOOST_SOURCE_ARCHIVE_PATH }}
+        key: boost-archives-${{ env.BOOST_DOWNLOAD_URI }}
 
     - name: Restore the cached SWIG archive on Windows
       id: cache-swig-archive
@@ -177,12 +179,21 @@ runs:
             }
         }
 
-        if ('${{ steps.cache-boost-archive.outputs.cache-hit }}' -ne 'true') {
+        if ('${{ steps.cache-boost-archives.outputs.cache-hit }}' -ne 'true') {
             Invoke-DownloadWithRetry -Uri $env:BOOST_DOWNLOAD_URI `
                 -Destination $env:BOOST_ARCHIVE_PATH
+            Invoke-DownloadWithRetry -Uri $env:BOOST_SOURCE_DOWNLOAD_URI `
+                -Destination $env:BOOST_SOURCE_ARCHIVE_PATH
         }
 
         Expand-Archive -Force $env:BOOST_ARCHIVE_PATH $env:BOOST_INSTALL_DIR
+
+        # Extract only the headers: the rest of the source tree is not needed.
+        7z x $env:BOOST_SOURCE_ARCHIVE_PATH "-o$env:BOOST_SOURCE_PARENT_DIR" `
+            "$env:BOOST_SOURCE_NAME\boost" -y -bso0 -bsp0
+        if ($LASTEXITCODE -ne 0) {
+            throw "Extracting the Boost headers failed with exit code $LASTEXITCODE"
+        }
 
         # Boost_DIR is composed from the pinned version and the msvc toolset, so an archive
         # that extracts with a different layout leaves it pointing at
@@ -190,6 +201,11 @@ runs:
         # find_package failure minutes into the Build step.
         if (-not (Test-Path -PathType Container $env:Boost_DIR)) {
             throw "Boost_DIR does not exist after the install: $env:Boost_DIR"
+        }
+        $boostVersionHeader = Join-Path $env:BOOST_SOURCE_PARENT_DIR `
+            "$env:BOOST_SOURCE_NAME\boost\version.hpp"
+        if (-not (Test-Path -PathType Leaf $boostVersionHeader)) {
+            throw "The Boost headers do not exist after the install: $boostVersionHeader"
         }
 
         if ('${{ steps.cache-swig-archive.outputs.cache-hit }}' -ne 'true') {
