@@ -47,13 +47,11 @@ endif ()
 set_property(TARGET QuantLibJNI PROPERTY
         SWIG_COMPILE_OPTIONS -package org.quantlib)
 
-if (MSVC)
-    set_target_properties(QuantLibJNI PROPERTIES
-            RUNTIME_OUTPUT_DIRECTORY ${QL_MVN_SWIG_JAVA_RESOURCES_NATIVE_DIR})
-else ()
-    set_target_properties(QuantLibJNI PROPERTIES
-            LIBRARY_OUTPUT_DIRECTORY ${QL_MVN_SWIG_JAVA_RESOURCES_NATIVE_DIR})
-endif ()
+# A shared library is a RUNTIME artifact on Windows, whatever the compiler, and a LIBRARY
+# artifact everywhere else. MSVC is false for clang++ on Windows, so do not branch on it.
+set_target_properties(QuantLibJNI PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY ${QL_MVN_SWIG_JAVA_RESOURCES_NATIVE_DIR}
+        LIBRARY_OUTPUT_DIRECTORY ${QL_MVN_SWIG_JAVA_RESOURCES_NATIVE_DIR})
 
 target_include_directories(QuantLibJNI SYSTEM PRIVATE
         ${QL_MVN_QUANTLIB_GENERATED_HEADERS_DIR}
