@@ -63,7 +63,9 @@ set(BUILD_SHARED_LIBS OFF)
 # Boost setup
 include(Boost)
 
-if (MSVC)
+# Link the C runtime statically, so the DLL does not depend on the one the JDK or system provides.
+# WIN32 rather than MSVC, which is false for clang++ on Windows.
+if (WIN32)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 elseif (APPLE)
     # On APPLE arch arm64, Boost warning are not suppressed, we try it here
